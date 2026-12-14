@@ -1,0 +1,1927 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BACKROOMS: EL JARDÍN LIMINAL II</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- GSAP 3.12.5 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <!-- Fuentes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b080b;
+      font-family: 'Inter', sans-serif;
+      color: #f3e8ee;
+      touch-action: none;
+    }
+
+    .font-mono-tech {
+      font-family: 'Share Tech Mono', monospace;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Filtro VHS / Liminal sutil */
+    .vhs-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      background:
+        radial-gradient(circle at center, transparent 48%, rgba(8, 5, 10, 0.76) 100%),
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 110, 180, 0.025) 0px,
+          rgba(255, 110, 180, 0.025) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+    }
+
+    /* Retícula central */
+    #reticle {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      margin-left: -5px;
+      margin-top: -5px;
+      border: 2px solid rgba(255, 220, 238, 0.75);
+      border-radius: 9999px;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    #reticle.active {
+      border-color: #62ff9e;
+      box-shadow: 0 0 12px rgba(98, 255, 158, 0.95), 0 0 22px rgba(255, 77, 148, 0.7);
+    }
+
+    @keyframes blinkRec {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.2; }
+    }
+    .rec-dot {
+      animation: blinkRec 1.2s infinite;
+    }
+
+    /* Joystick virtual */
+    #joystick-zone {
+      position: fixed;
+      bottom: 24px;
+      left: 24px;
+      width: 124px;
+      height: 124px;
+      border-radius: 9999px;
+      background: radial-gradient(circle, rgba(98, 255, 158, 0.12) 0%, rgba(255, 77, 148, 0.16) 100%);
+      border: 2px solid rgba(255, 130, 190, 0.35);
+      backdrop-filter: blur(4px);
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    #joystick-knob {
+      width: 50px;
+      height: 50px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 35%, #ff85b8, #7a284e);
+      border: 2px solid rgba(98, 255, 158, 0.75);
+      box-shadow: 0 0 14px rgba(255, 77, 148, 0.55);
+      transform: translate(0px, 0px);
+      pointer-events: none;
+    }
+
+    /* Botón estilizado */
+    .liminal-btn {
+      background: linear-gradient(135deg, rgba(168, 46, 102, 0.88), rgba(34, 92, 58, 0.88));
+      border: 1px solid rgba(255, 145, 200, 0.55);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      transition: filter 0.15s ease, transform 0.15s ease;
+    }
+    .liminal-btn:hover {
+      filter: brightness(1.16);
+    }
+    .liminal-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* Minimapa */
+    #minimap-wrapper {
+      box-shadow: 0 0 20px rgba(0, 0, 0, 0.65), inset 0 0 12px rgba(255, 77, 148, 0.15);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(20, 12, 18, 0.6);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 105, 175, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Contenedor 3D -->
+  <div id="canvas-container"></div>
+
+  <!-- Filtro VHS / Viñeta -->
+  <div class="vhs-overlay"></div>
+
+  <!-- Retícula central -->
+  <div id="reticle" class="hidden"></div>
+
+  <!-- HUD Superior -->
+  <header id="hud" class="hidden fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex items-start justify-between pointer-events-none gap-2">
+    <!-- Izquierda: Estado VHS, Contador y Minimapa -->
+    <div class="flex flex-col gap-2 pointer-events-auto">
+      <div class="bg-black/60 backdrop-blur-md border border-pink-400/35 rounded-xl px-3 py-1.5 flex items-center gap-2.5 shadow-lg">
+        <span class="w-2.5 h-2.5 rounded-full bg-pink-500 rec-dot"></span>
+        <span class="font-mono-tech text-[11px] sm:text-sm tracking-wider text-pink-200">CAM-14 // JARDÍN II</span>
+        <span id="vhs-clock" class="font-mono-tech text-xs text-emerald-300/90 hidden sm:inline">00:00:00</span>
+      </div>
+
+      <div class="bg-black/60 backdrop-blur-md border border-emerald-400/35 rounded-xl px-3 py-1.5 shadow-lg flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span class="text-xs sm:text-sm font-medium text-emerald-100">
+          Anomalías: <strong id="anomaly-counter" class="text-pink-300 font-mono-tech text-sm sm:text-base">0 / 8</strong>
+        </span>
+      </div>
+
+      <!-- Minimapa Botánico VHS -->
+      <div id="minimap-wrapper" class="bg-black/70 backdrop-blur-md border border-pink-400/40 rounded-2xl p-1.5 w-[132px] sm:w-[164px]">
+        <div class="flex items-center justify-between px-1 pb-1">
+          <span class="font-mono-tech text-[9px] sm:text-[10px] text-emerald-300 tracking-widest">RADAR BOTÁNICO</span>
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        </div>
+        <canvas id="minimap-canvas" width="156" height="156" class="w-full h-auto rounded-xl block bg-[#0c110e]"></canvas>
+      </div>
+    </div>
+
+    <!-- Derecha: Botones de Audio y Giroscopio -->
+    <div class="flex flex-col sm:flex-row items-end sm:items-center gap-2 pointer-events-auto">
+      <button id="btn-gyro" type="button" class="hidden bg-black/65 hover:bg-black/85 backdrop-blur-md border border-emerald-400/40 text-emerald-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium flex items-center gap-1.5 shadow-lg transition">
+        <span>🧭</span>
+        <span id="gyro-label">Giroscopio: OFF</span>
+      </button>
+
+      <button id="btn-audio" type="button" class="bg-black/65 hover:bg-black/85 backdrop-blur-md border border-pink-400/40 text-pink-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium flex items-center gap-1.5 shadow-lg transition" title="Activar o silenciar sonido">
+        <span id="audio-icon">🔊</span>
+        <span id="audio-label" class="hidden sm:inline">Sonido: ON</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Aviso flotante de interacción -->
+  <div id="interact-prompt" class="hidden fixed bottom-28 sm:bottom-12 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0">
+    <div class="bg-black/80 backdrop-blur-md border border-emerald-400/60 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+      <div class="text-center sm:text-left">
+        <p id="prompt-title" class="text-sm font-semibold text-pink-200 leading-tight">Anomalía detectada</p>
+        <p id="prompt-hint" class="text-xs text-emerald-200/90 font-mono-tech mt-0.5">Pulsa [E] o haz clic para inspeccionar</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controles táctiles para móvil -->
+  <div id="mobile-controls" class="hidden">
+    <div id="joystick-zone" aria-label="Control de movimiento">
+      <div id="joystick-knob"></div>
+    </div>
+
+    <button id="btn-mobile-inspect" type="button" class="hidden fixed bottom-8 right-6 z-25 liminal-btn rounded-2xl px-5 py-4 text-sm font-bold text-white tracking-wide flex items-center gap-2">
+      <span>👁️</span>
+      <span>INSPECCIONAR</span>
+    </button>
+  </div>
+
+  <!-- Modal de Expediente de Anomalía -->
+  <div id="info-modal" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 opacity-0">
+    <div id="info-modal-card" class="w-full max-w-lg bg-[#130c12]/95 border border-pink-400/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="bg-gradient-to-r from-pink-950/90 via-[#1a1119] to-emerald-950/90 px-5 py-4 border-b border-pink-400/30 flex items-center justify-between gap-3">
+        <div>
+          <span id="modal-code" class="font-mono-tech text-xs tracking-widest text-emerald-300 uppercase block">EXPEDIENTE // ANM-000</span>
+          <h2 id="modal-title" class="text-lg sm:text-xl font-bold text-pink-200 mt-0.5">Título de la Anomalía</h2>
+        </div>
+        <span id="modal-progress" class="font-mono-tech text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 shrink-0">
+          1 / 8
+        </span>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scroll space-y-4">
+        <div class="bg-black/45 border border-emerald-500/25 rounded-xl p-3.5">
+          <p class="font-mono-tech text-xs text-pink-300/80 mb-1">REGISTRO DE CAMPO:</p>
+          <p id="modal-desc" class="text-sm sm:text-base text-gray-200 leading-relaxed"></p>
+        </div>
+
+        <div class="flex items-center justify-between text-xs font-mono-tech text-emerald-300/85 bg-emerald-950/35 border border-emerald-500/20 rounded-xl px-3.5 py-2.5">
+          <span id="modal-danger">INQUIETUD: ALTA</span>
+          <span id="modal-sector">SECTOR: JARDÍN</span>
+        </div>
+      </div>
+
+      <div class="px-5 py-4 bg-black/45 border-t border-pink-400/20 flex justify-end">
+        <button id="btn-close-modal" type="button" class="liminal-btn rounded-xl px-5 py-2.5 text-sm font-semibold text-white">
+          Cerrar expediente
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notificación Toast (animada con GSAP) -->
+  <div id="toast-msg" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-black/85 border border-pink-400/55 text-pink-100 text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-2xl backdrop-blur-md text-center max-w-xs opacity-0">
+  </div>
+
+  <!-- Pantalla de Inicio -->
+  <div id="start-screen" class="fixed inset-0 z-50 bg-gradient-to-br from-[#130910] via-[#0c1610] to-[#190b15] flex items-center justify-center p-4 overflow-y-auto">
+    <div id="start-card" class="w-full max-w-xl bg-black/70 backdrop-blur-xl border border-pink-400/35 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6 my-auto">
+      <div class="space-y-2">
+        <span class="inline-block font-mono-tech text-xs tracking-[0.22em] text-emerald-300 bg-emerald-950/60 border border-emerald-400/35 px-3 py-1 rounded-full">
+          NIVEL LIMINAL 360º // LLUVIA Y PIEDRA
+        </span>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-pink-300 via-rose-200 to-emerald-300 bg-clip-text text-transparent">
+          BACKROOMS: EL JARDÍN LIMINAL II
+        </h1>
+        <p class="text-sm sm:text-base text-gray-300 max-w-md mx-auto">
+          Un laberinto de muros de piedra cubiertos de hiedra, farolas parpadeantes, lluvia perpetua y siluetas que observan desde la niebla. Documenta las 8 anomalías ocultas.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+        <div class="bg-pink-950/25 border border-pink-400/25 rounded-2xl p-4 space-y-1.5">
+          <h3 class="text-xs font-mono-tech uppercase tracking-wider text-pink-300 font-bold">💻 Ordenador (PC)</h3>
+          <ul class="text-xs text-gray-300 space-y-1">
+            <li>• <strong>Ratón:</strong> Cámara 360º (clic o arrastrar)</li>
+            <li>• <strong>Flechas / WASD:</strong> Caminar</li>
+            <li>• <strong>Clic / E / Espacio:</strong> Inspeccionar</li>
+          </ul>
+        </div>
+        <div class="bg-emerald-950/25 border border-emerald-400/25 rounded-2xl p-4 space-y-1.5">
+          <h3 class="text-xs font-mono-tech uppercase tracking-wider text-emerald-300 font-bold">📱 Dispositivo Móvil</h3>
+          <ul class="text-xs text-gray-300 space-y-1">
+            <li>• <strong>Giroscopio:</strong> Cámara 360º real</li>
+            <li>• <strong>Deslizar dedo:</strong> Mirar (respaldo)</li>
+            <li>• <strong>Joystick y botón:</strong> Mover e inspeccionar</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pt-1 space-y-2">
+        <button id="btn-enter" type="button" class="w-full sm:w-auto liminal-btn rounded-2xl px-8 py-3.5 text-base font-bold text-white tracking-wide">
+          ENTRAR AL JARDÍN
+        </button>
+        <p class="text-[11px] text-gray-400 font-mono-tech">
+          Activa el sonido procedural de lluvia y viento. Compatible con giroscopio iOS/Android.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * BACKROOMS: EL JARDÍN LIMINAL II
+     * Three.js + GSAP + Web Audio API + Canvas 2D Minimap
+     * =========================================================================
+     */
+
+    // --- CONFIGURACIÓN DEL LABERINTO 13x13 ---
+    const CELL_SIZE = 4.2;
+    const WALL_HEIGHT = 3.8;
+    const PLAYER_EYE_HEIGHT = 1.65;
+    const PLAYER_RADIUS = 0.65;
+    const MOVE_SPEED = 4.3;
+    const INTERACT_DISTANCE = 4.6;
+
+    // Mapa 13x13:
+    // 1 = Muro de piedra, 0 = Pasillo, P = Inicio, L = Farola, T = Árbol, S = Silueta
+    // A..H = 8 Anomalías interactivas
+    const MAZE_GRID = [
+      ['1','1','1','1','1','1','1','1','1','1','1','1','1'],
+      ['1','P','0','L','0','1','A','0','0','L','0','B','1'],
+      ['1','0','1','1','0','1','1','1','0','1','1','0','1'],
+      ['1','0','1','T','0','0','0','0','0','S','1','0','1'],
+      ['1','L','1','0','1','1','L','1','1','0','1','L','1'],
+      ['1','C','0','0','1','T','0','0','1','0','0','0','1'],
+      ['1','1','1','0','1','0','D','0','1','1','1','0','1'],
+      ['1','S','0','0','0','0','1','0','0','0','T','0','1'],
+      ['1','0','1','1','1','L','1','1','1','0','1','1','1'],
+      ['1','0','1','E','0','0','S','0','0','0','F','L','1'],
+      ['1','L','1','1','1','0','1','1','1','1','1','0','1'],
+      ['1','G','0','T','0','0','0','L','0','S','0','H','1'],
+      ['1','1','1','1','1','1','1','1','1','1','1','1','1']
+    ];
+
+    // Datos de las 8 anomalías
+    const ANOMALIES_DATA = {
+      A: {
+        code: 'ANM-014 // FLORA LUMÍNICA',
+        title: 'Rosa de Neón Marchita',
+        desc: 'Sus pétalos irradian un resplandor magenta húmedo bajo la lluvia. Aunque el tallo está quebrado, gira lentamente siguiendo tu respiración y desprende un olor a tierra mojada y ozono.',
+        danger: 'INQUIETUD: MEDIA',
+        sector: 'SECTOR NORTE'
+      },
+      B: {
+        code: 'ANM-029 // FLUIDO ESTANCADO',
+        title: 'Fuente de Savia Estancada',
+        desc: 'Una pila de piedra musgosa repleta de un líquido espeso entre verde esmeralda y rosa pálido. La lluvia cae sobre ella sin alterar sus ondas concéntricas, que laten al ritmo de un pulso lento.',
+        danger: 'INQUIETUD: ALTA',
+        sector: 'ESQUINA NORESTE'
+      },
+      C: {
+        code: 'ANM-042 // SEÑAL RESIDUAL',
+        title: 'Televisor CRT Cubierto de Hiedra',
+        desc: 'Un monitor antiguo envuelto en raíces y flores rosas. Sin cables ni energía, emite estática fosforescente y un zumbido que parece imitar voces lejanas entre los setos.',
+        danger: 'INQUIETUD: ALTA',
+        sector: 'PASILLO OESTE'
+      },
+      D: {
+        code: 'ANM-058 // EFIGIE DE PIEDRA',
+        title: 'Estatua de Ángel Sin Rostro con Musgo',
+        desc: 'Una escultura erosionada por la humedad perpetua. Sus alas de piedra están cubiertas de liquen verde y su rostro es completamente liso. Al darte la vuelta, jura quien la vio que sus manos cambian de posición.',
+        danger: 'INQUIETUD: CRÍTICA',
+        sector: 'PLAZA CENTRAL'
+      },
+      E: {
+        code: 'ANM-063 // PARADOJA SOLAR',
+        title: 'Reloj de Sol Imposible',
+        desc: 'Un pedestal de piedra con un disco de bronce oxidado. A pesar de que aquí nunca existe el sol, proyecta tres sombras distintas en direcciones opuestas que vibran suavemente.',
+        danger: 'INQUIETUD: MEDIA',
+        sector: 'GALERÍA SUROESTE'
+      },
+      F: {
+        code: 'ANM-071 // OBJETO OLVIDADO',
+        title: 'Banco del Jardinero Olvidado',
+        desc: 'Un banco de madera podrida y hierro forjado. Sobre las tablas húmedas descansan unas tijeras de podar recién usadas, con savia rosada brillando aún en sus hojas metálicas.',
+        danger: 'INQUIETUD: ALTA',
+        sector: 'SENDERO ESTE'
+      },
+      G: {
+        code: 'ANM-084 // FAUNA LIMINAL',
+        title: 'Jaula de Mariposas Luminosas',
+        desc: 'Una jaula victoriana oxidada que alberga pequeñas motas aladas de luz rosa y verde. La puerta está abierta de par en par, pero ninguna se atreve a salir hacia los pasillos.',
+        danger: 'INQUIETUD: MEDIA',
+        sector: 'RINCÓN SUROESTE'
+      },
+      H: {
+        code: 'ANM-099 // UMBRAL CERRADO',
+        title: 'Puerta de Hierro Sellada (Sector 0)',
+        desc: 'Una verja monumental encadenada y cubierta de enredaderas con espinas. Al otro lado solo se distingue una neblina rosa más densa y el eco lejano de otras farolas parpadeando.',
+        danger: 'INQUIETUD: CRÍTICA',
+        sector: 'LÍMITE SURESTE'
+      }
+    };
+
+    // --- VARIABLES GLOBALES ---
+    let scene, camera, renderer;
+    let clock = new THREE.Clock();
+    let isStarted = false;
+    let isModalOpen = false;
+    let isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || ('ontouchstart' in window && window.innerWidth <= 1024);
+
+    // Cámara
+    let camYaw = 0;
+    let camPitch = 0;
+    let isPointerLocked = false;
+    let isMouseDragging = false;
+    let lastMouseX = 0, lastMouseY = 0;
+
+    // Giroscopio
+    let gyroEnabled = false;
+    let gyroInitialAlpha = null;
+    const deviceEuler = new THREE.Euler();
+    const screenTransform = new THREE.Quaternion();
+    const worldTransform = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+    const gyroQuat = new THREE.Quaternion();
+    const yawOffsetQuat = new THREE.Quaternion();
+
+    // Movimiento
+    const keys = { forward: false, backward: false, left: false, right: false };
+    let joyVector = { x: 0, y: 0 };
+    let joyActive = false;
+    let joyTouchId = null;
+    let lookTouchId = null;
+    let lastTouchX = 0, lastTouchY = 0;
+
+    // Colecciones 3D
+    const interactables = [];
+    const silhouettes = [];
+    const lampPositions = [];
+    const anomalyPositions = {};
+    let crtCanvasCtx = null;
+    let crtTexture = null;
+
+    // Partículas (3 capas)
+    let rainSystem = null;
+    let sporeSystem = null;
+    let petalSystem = null;
+
+    // Raycasting
+    const raycaster = new THREE.Raycaster();
+    const centerScreen = new THREE.Vector2(0, 0);
+    let currentTargetAnomaly = null;
+    const discoveredSet = new Set();
+
+    // Audio
+    let audioCtx = null;
+    let masterGain = null;
+    let isAudioMuted = false;
+
+    // Minimapa
+    const minimapCanvas = document.getElementById('minimap-canvas');
+    const minimapCtx = minimapCanvas.getContext('2d');
+
+    // DOM
+    const elStartScreen = document.getElementById('start-screen');
+    const elHud = document.getElementById('hud');
+    const elReticle = document.getElementById('reticle');
+    const elInteractPrompt = document.getElementById('interact-prompt');
+    const elPromptTitle = document.getElementById('prompt-title');
+    const elPromptHint = document.getElementById('prompt-hint');
+    const elAnomalyCounter = document.getElementById('anomaly-counter');
+    const elMobileControls = document.getElementById('mobile-controls');
+    const elBtnMobileInspect = document.getElementById('btn-mobile-inspect');
+    const elInfoModal = document.getElementById('info-modal');
+    const elInfoModalCard = document.getElementById('info-modal-card');
+    const elModalCode = document.getElementById('modal-code');
+    const elModalTitle = document.getElementById('modal-title');
+    const elModalProgress = document.getElementById('modal-progress');
+    const elModalDesc = document.getElementById('modal-desc');
+    const elModalDanger = document.getElementById('modal-danger');
+    const elModalSector = document.getElementById('modal-sector');
+    const elBtnAudio = document.getElementById('btn-audio');
+    const elAudioIcon = document.getElementById('audio-icon');
+    const elAudioLabel = document.getElementById('audio-label');
+    const elBtnGyro = document.getElementById('btn-gyro');
+    const elGyroLabel = document.getElementById('gyro-label');
+    const elVhsClock = document.getElementById('vhs-clock');
+    const elToast = document.getElementById('toast-msg');
+
+    let reticlePulseTween = null;
+
+    // --- TOAST ANIMADO CON GSAP ---
+    function showToast(msg, duration = 3.0) {
+      elToast.textContent = msg;
+      elToast.classList.remove('hidden');
+      gsap.killTweensOf(elToast);
+      gsap.fromTo(elToast,
+        { opacity: 0, y: -14, scale: 0.95 },
+        {
+          opacity: 1, y: 0, scale: 1, duration: 0.35, ease: 'power2.out',
+          onComplete: () => {
+            gsap.to(elToast, {
+              opacity: 0, y: -10, duration: 0.4, delay: duration, ease: 'power2.in',
+              onComplete: () => elToast.classList.add('hidden')
+            });
+          }
+        }
+      );
+    }
+
+    // --- TEXTURAS PROCEDURALES (CANVAS 2D) ---
+
+    /**
+     * Muros de piedra húmeda con bloques irregulares, grietas, musgo verde y manchas de humedad.
+     */
+    function createStoneWallTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // Mortero oscuro húmedo
+      ctx.fillStyle = '#1b1d1c';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Bloques de piedra
+      const rows = 8;
+      const rowH = 512 / rows;
+      for (let r = 0; r < rows; r++) {
+        let x = (r % 2 === 0) ? 0 : -40;
+        while (x < 512) {
+          const w = 75 + Math.floor(Math.random() * 65);
+          const shade = 52 + Math.floor(Math.random() * 34);
+          const pinkTint = Math.floor(Math.random() * 14);
+          const greenTint = Math.floor(Math.random() * 14);
+          ctx.fillStyle = `rgb(${shade + pinkTint}, ${shade + greenTint}, ${shade + 4})`;
+          ctx.fillRect(x + 3, r * rowH + 3, w - 6, rowH - 6);
+
+          // Textura rugosa y grietas en cada bloque
+          ctx.strokeStyle = 'rgba(15, 18, 16, 0.45)';
+          ctx.lineWidth = 1.5;
+          if (Math.random() > 0.45) {
+            ctx.beginPath();
+            ctx.moveTo(x + 12, r * rowH + 10);
+            ctx.lineTo(x + w * 0.5, r * rowH + rowH * 0.6);
+            ctx.lineTo(x + w * 0.7, r * rowH + rowH - 8);
+            ctx.stroke();
+          }
+          x += w;
+        }
+      }
+
+      // Musgo verde trepando desde abajo y parches húmedos
+      const mossGrad = ctx.createLinearGradient(0, 220, 0, 512);
+      mossGrad.addColorStop(0, 'rgba(22, 65, 36, 0)');
+      mossGrad.addColorStop(0.55, 'rgba(26, 78, 42, 0.58)');
+      mossGrad.addColorStop(1, 'rgba(14, 48, 25, 0.92)');
+      ctx.fillStyle = mossGrad;
+      ctx.fillRect(0, 220, 512, 292);
+
+      for (let i = 0; i < 160; i++) {
+        const rx = Math.random() * 512;
+        const ry = Math.random() * 512;
+        const rad = 6 + Math.random() * 28;
+        ctx.fillStyle = Math.random() > 0.25
+          ? `rgba(${20 + Math.random() * 30}, ${75 + Math.random() * 55}, ${32 + Math.random() * 24}, ${0.08 + Math.random() * 0.18})`
+          : `rgba(180, 75, 125, ${0.06 + Math.random() * 0.1})`;
+        ctx.beginPath();
+        ctx.arc(rx, ry, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    /**
+     * Suelo de adoquines de piedra cubiertos de musgo y charcos húmedos.
+     */
+    function createCobbleFloorTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      // Base musgo oscuro entre adoquines
+      ctx.fillStyle = '#182b1e';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Adoquines
+      for (let y = 0; y < 512; y += 32) {
+        for (let x = 0; x < 512; x += 32) {
+          const ox = (y % 64 === 0) ? 0 : 14;
+          const v = 38 + Math.floor(Math.random() * 26);
+          ctx.fillStyle = `rgb(${v + 4}, ${v + 8}, ${v + 5})`;
+          ctx.beginPath();
+          ctx.roundRect((x + ox) % 512 + 2, y + 2, 26, 26, 5);
+          ctx.fill();
+        }
+      }
+
+      // Charcos húmedos con reflejo rosa-verdoso
+      for (let i = 0; i < 18; i++) {
+        const px = Math.random() * 512;
+        const py = Math.random() * 512;
+        const r = 24 + Math.random() * 48;
+        const grad = ctx.createRadialGradient(px, py, 2, px, py, r);
+        grad.addColorStop(0, 'rgba(130, 80, 115, 0.35)');
+        grad.addColorStop(0.6, 'rgba(30, 65, 50, 0.35)');
+        grad.addColorStop(1, 'rgba(15, 25, 20, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Pétalos rosas caídos
+      for (let i = 0; i < 65; i++) {
+        ctx.fillStyle = `rgba(235, 95, 160, ${0.35 + Math.random() * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(Math.random() * 512, Math.random() * 512, 3, 1.8, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 16);
+      return tex;
+    }
+
+    // --- ELEMENTOS DEL JARDÍN: ENREDADERAS, ÁRBOLES, FAROLAS, SILUETAS ---
+
+    /**
+     * Añade enredaderas 3D con hojas verdes y flores rosas sobre un muro de piedra.
+     */
+    function addWallVines(wallX, wallZ, vineMat, flowerMat, leafMat) {
+      const group = new THREE.Group();
+      group.position.set(wallX, 0, wallZ);
+
+      // 4 caras posibles alrededor del cubo de muro
+      const sides = [
+        { dx: 0, dz: CELL_SIZE / 2 + 0.05 },
+        { dx: 0, dz: -CELL_SIZE / 2 - 0.05 },
+        { dx: CELL_SIZE / 2 + 0.05, dz: 0 },
+        { dx: -CELL_SIZE / 2 - 0.05, dz: 0 }
+      ];
+
+      sides.forEach((s) => {
+        if (Math.random() > 0.45) return;
+        const vineLen = 1.4 + Math.random() * 2.1;
+        const offsetAlong = (Math.random() - 0.5) * (CELL_SIZE * 0.7);
+        const vx = s.dx !== 0 ? s.dx : offsetAlong;
+        const vz = s.dz !== 0 ? s.dz : offsetAlong;
+
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.015, vineLen, 5), vineMat);
+        stem.position.set(vx, WALL_HEIGHT - vineLen / 2, vz);
+        stem.rotation.z = (Math.random() - 0.5) * 0.15;
+        group.add(stem);
+
+        // Hojas y flores rosas a lo largo de la enredadera
+        for (let i = 0; i < 4; i++) {
+          const ly = WALL_HEIGHT - 0.3 - (i / 4) * vineLen;
+          const isFlower = Math.random() > 0.52;
+          const deco = new THREE.Mesh(
+            isFlower ? new THREE.DodecahedronGeometry(0.09, 0) : new THREE.BoxGeometry(0.16, 0.08, 0.04),
+            isFlower ? flowerMat : leafMat
+          );
+          deco.position.set(vx + (Math.random() - 0.5) * 0.2, ly, vz + (Math.random() - 0.5) * 0.2);
+          deco.rotation.set(Math.random(), Math.random(), Math.random());
+          group.add(deco);
+        }
+      });
+
+      if (group.children.length > 0) scene.add(group);
+    }
+
+    /**
+     * Crea un árbol retorcido de jardín con follaje verde oscuro y brotes rosas.
+     */
+    function buildGardenTree(x, z) {
+      const tree = new THREE.Group();
+      tree.position.set(x, 0, z);
+
+      const barkMat = new THREE.MeshStandardMaterial({ color: 0x261d22, roughness: 0.95 });
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x173b24, roughness: 0.85 });
+      const blossomMat = new THREE.MeshStandardMaterial({
+        color: 0xff7ab8,
+        emissive: 0x5c1938,
+        emissiveIntensity: 0.45,
+        roughness: 0.6
+      });
+
+      // Tronco retorcido en 2 segmentos
+      const trunk1 = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 2.2, 7), barkMat);
+      trunk1.position.y = 1.1;
+      trunk1.rotation.z = 0.08;
+      tree.add(trunk1);
+
+      const trunk2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 1.9, 7), barkMat);
+      trunk2.position.set(-0.12, 2.9, 0.05);
+      trunk2.rotation.z = -0.14;
+      tree.add(trunk2);
+
+      // Copa con varios volúmenes de follaje y flores rosas
+      for (let i = 0; i < 5; i++) {
+        const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(0.85 + Math.random() * 0.4, 1), foliageMat);
+        canopy.position.set(
+          (Math.random() - 0.5) * 1.4,
+          3.4 + Math.random() * 0.9,
+          (Math.random() - 0.5) * 1.4
+        );
+        tree.add(canopy);
+      }
+
+      for (let i = 0; i < 8; i++) {
+        const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 6), blossomMat);
+        bloom.position.set(
+          (Math.random() - 0.5) * 1.8,
+          3.2 + Math.random() * 1.1,
+          (Math.random() - 0.5) * 1.8
+        );
+        tree.add(bloom);
+      }
+
+      // Balanceo sutil del árbol con el viento (GSAP)
+      gsap.to(tree.rotation, {
+        z: 0.028,
+        duration: 2.6 + Math.random() * 1.5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut'
+      });
+
+      scene.add(tree);
+    }
+
+    /**
+     * Crea una farola antigua de hierro forjado con parpadeo impredecible mediante GSAP.
+     */
+    function buildGardenLamp(x, z, index) {
+      lampPositions.push({ x, z });
+
+      const lamp = new THREE.Group();
+      lamp.position.set(x, 0, z);
+
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.6, metalness: 0.5 });
+      const isPink = index % 2 === 0;
+      const lightColor = isPink ? 0xff70b8 : 0x5eff9e;
+
+      // Poste
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 3.1, 8), ironMat);
+      pole.position.y = 1.55;
+      lamp.add(pole);
+
+      // Cabeza del farol
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.25, 6), ironMat);
+      cap.position.y = 3.45;
+      lamp.add(cap);
+
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: lightColor,
+        emissive: lightColor,
+        emissiveIntensity: 1.4,
+        roughness: 0.2
+      });
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.36, 6), glassMat);
+      glass.position.y = 3.18;
+      lamp.add(glass);
+
+      const pLight = new THREE.PointLight(lightColor, 1.5, 11.5);
+      pLight.position.set(0, 3.1, 0);
+      lamp.add(pLight);
+
+      scene.add(lamp);
+
+      // Animación GSAP de parpadeo intermitente e impredecible
+      function scheduleFlicker() {
+        const tl = gsap.timeline({
+          delay: 1.2 + Math.random() * 4.5,
+          onComplete: scheduleFlicker
+        });
+
+        const proxy = { power: 1.5 };
+        const updateLamp = () => {
+          pLight.intensity = proxy.power;
+          glassMat.emissiveIntensity = proxy.power * 0.9;
+        };
+
+        // Secuencia rápida de flicker + apagón breve opcional
+        tl.to(proxy, { power: 0.15, duration: 0.06, onUpdate: updateLamp })
+          .to(proxy, { power: 1.6, duration: 0.05, onUpdate: updateLamp })
+          .to(proxy, { power: 0.05, duration: 0.12, onUpdate: updateLamp })
+          .to(proxy, { power: 1.45, duration: 0.08, onUpdate: updateLamp });
+
+        if (Math.random() > 0.55) {
+          tl.to(proxy, { power: 0.02, duration: 0.45 + Math.random() * 0.6, onUpdate: updateLamp })
+            .to(proxy, { power: 1.5, duration: 0.15, onUpdate: updateLamp });
+        }
+      }
+      scheduleFlicker();
+    }
+
+    /**
+     * Crea una silueta humana alargada, oscura y brumosa (no interactuable) con comportamiento GSAP.
+     */
+    function buildSilhouette(x, z) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      const shadowMat = new THREE.MeshBasicMaterial({
+        color: 0x050306,
+        transparent: true,
+        opacity: 0.86
+      });
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.32, 2.25, 8), shadowMat);
+      body.position.y = 1.12;
+      group.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 10), shadowMat);
+      head.position.y = 2.42;
+      group.add(head);
+
+      // Ojos casi imperceptibles (brillo rosa tenue)
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff66aa, transparent: true, opacity: 0.4 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), eyeMat);
+      eyeL.position.set(-0.06, 2.45, 0.18);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.06;
+      group.add(eyeL, eyeR);
+
+      scene.add(group);
+
+      // Balanceo inquietante continuo con GSAP
+      gsap.to(group.rotation, {
+        z: 0.05,
+        duration: 2.2 + Math.random() * 1.5,
+        repeat: -1,
+        yoyo: true,
+        ease: 'sine.inOut'
+      });
+
+      // Deslizamiento ocasional de un lado a otro
+      const baseX = x;
+      const baseZ = z;
+      const slideAxis = Math.random() > 0.5 ? 'x' : 'z';
+      gsap.to(group.position, {
+        [slideAxis]: (slideAxis === 'x' ? baseX : baseZ) + (Math.random() > 0.5 ? 1.1 : -1.1),
+        duration: 5.5 + Math.random() * 4,
+        repeat: -1,
+        yoyo: true,
+        ease: 'power1.inOut'
+      });
+
+      silhouettes.push({
+        group,
+        shadowMat,
+        isHidden: false,
+        baseX,
+        baseZ
+      });
+    }
+
+    // --- CONSTRUCCIÓN DE LAS 8 ANOMALÍAS INTERACTUABLES ---
+
+    function buildAnomalyObject(type, x, z) {
+      anomalyPositions[type] = { x, z };
+
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      // Hitbox invisible para raycasting preciso
+      const hitbox = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 2.5, 1.5),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitbox.position.y = 1.25;
+      hitbox.userData = { anomalyId: type };
+      group.add(hitbox);
+      interactables.push(hitbox);
+
+      // Aura luminosa en el suelo animada con GSAP
+      const auraColor = (['A', 'C', 'F', 'H'].includes(type)) ? 0xff4d94 : 0x5eff9e;
+      const aura = new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.62, 24),
+        new THREE.MeshBasicMaterial({ color: auraColor, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+      );
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.04;
+      group.add(aura);
+
+      gsap.to(aura.scale, { x: 1.28, y: 1.28, duration: 1.6, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+      gsap.to(aura.material, { opacity: 0.2, duration: 1.6, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+
+      const pointLight = new THREE.PointLight(auraColor, 1.35, 5.8);
+      pointLight.position.set(0, 1.7, 0);
+      group.add(pointLight);
+
+      const visualGroup = new THREE.Group();
+      group.add(visualGroup);
+
+      if (type === 'A') {
+        // 1. Rosa de Neón Marchita
+        const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 0.95, 8), new THREE.MeshStandardMaterial({ color: 0x2f3b33 }));
+        ped.position.y = 0.475;
+        visualGroup.add(ped);
+
+        const rose = new THREE.Group();
+        rose.position.set(0, 1.55, 0);
+        const petalMat = new THREE.MeshStandardMaterial({ color: 0xff4d94, emissive: 0xff1f7a, emissiveIntensity: 0.9 });
+        for (let i = 0; i < 6; i++) {
+          const p = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.3, 5), petalMat);
+          const a = (i / 6) * Math.PI * 2;
+          p.position.set(Math.cos(a) * 0.1, 0, Math.sin(a) * 0.1);
+          p.rotation.z = Math.cos(a) * 0.5;
+          p.rotation.x = Math.sin(a) * 0.5;
+          rose.add(p);
+        }
+        visualGroup.add(rose);
+        gsap.to(rose.position, { y: 1.72, duration: 2.0, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+        gsap.to(rose.rotation, { y: Math.PI * 2, duration: 8, repeat: -1, ease: 'none' });
+
+      } else if (type === 'B') {
+        // 2. Fuente de Savia Estancada
+        const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.7, 0.85, 8), new THREE.MeshStandardMaterial({ color: 0x353836 }));
+        basin.position.y = 0.425;
+        visualGroup.add(basin);
+
+        const sap = new THREE.Mesh(
+          new THREE.CircleGeometry(0.72, 16),
+          new THREE.MeshStandardMaterial({ color: 0x62ff9e, emissive: 0x20a85a, emissiveIntensity: 0.8 })
+        );
+        sap.rotation.x = -Math.PI / 2;
+        sap.position.y = 0.86;
+        visualGroup.add(sap);
+
+      } else if (type === 'C') {
+        // 3. Televisor CRT Cubierto de Hiedra
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.8, 0.58), new THREE.MeshStandardMaterial({ color: 0x262125 }));
+        stand.position.y = 0.4;
+        visualGroup.add(stand);
+
+        const tv = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.68, 0.62), new THREE.MeshStandardMaterial({ color: 0x3a3439 }));
+        tv.position.y = 1.15;
+        visualGroup.add(tv);
+
+        const crtCanvas = document.createElement('canvas');
+        crtCanvas.width = 64; crtCanvas.height = 64;
+        crtCanvasCtx = crtCanvas.getContext('2d');
+        crtTexture = new THREE.CanvasTexture(crtCanvas);
+        const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.5), new THREE.MeshBasicMaterial({ map: crtTexture }));
+        screen.position.set(0, 1.15, 0.32);
+        visualGroup.add(screen);
+
+      } else if (type === 'D') {
+        // 4. Estatua de Ángel Sin Rostro con Musgo
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4b574e, roughness: 0.9 });
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.4, 0.95), stoneMat);
+        base.position.y = 0.2;
+        visualGroup.add(base);
+
+        const robe = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.5, 8), stoneMat);
+        robe.position.y = 1.15;
+        visualGroup.add(robe);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), new THREE.MeshStandardMaterial({ color: 0xcab8c0 }));
+        head.position.y = 2.02;
+        visualGroup.add(head);
+
+        // Alas
+        const wingGeo = new THREE.BoxGeometry(0.65, 0.95, 0.08);
+        const wingL = new THREE.Mesh(wingGeo, stoneMat);
+        wingL.position.set(-0.45, 1.55, -0.18);
+        wingL.rotation.z = 0.35;
+        const wingR = wingL.clone();
+        wingR.position.x = 0.45;
+        wingR.rotation.z = -0.35;
+        visualGroup.add(wingL, wingR);
+
+      } else if (type === 'E') {
+        // 5. Reloj de Sol Imposible
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.2, 10), new THREE.MeshStandardMaterial({ color: 0x454a47 }));
+        col.position.y = 0.6;
+        visualGroup.add(col);
+
+        const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.08, 20), new THREE.MeshStandardMaterial({ color: 0x7a5c6b, metalness: 0.5 }));
+        dial.position.y = 1.24;
+        visualGroup.add(dial);
+
+        const gnomon = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 3), new THREE.MeshStandardMaterial({ color: 0x62ff9e, emissive: 0x1d6b3c }));
+        gnomon.position.y = 1.5;
+        visualGroup.add(gnomon);
+        gsap.to(gnomon.rotation, { y: Math.PI * 2, duration: 10, repeat: -1, ease: 'none' });
+
+      } else if (type === 'F') {
+        // 6. Banco del Jardinero Olvidado (con tijeras de podar)
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b2c26, roughness: 0.9 });
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 0.55), woodMat);
+        seat.position.y = 0.55;
+        visualGroup.add(seat);
+
+        const back = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.08), woodMat);
+        back.position.set(0, 0.92, -0.24);
+        visualGroup.add(back);
+
+        // Tijeras de podar brillantes sobre el banco
+        const shearMat = new THREE.MeshStandardMaterial({ color: 0xff70b8, emissive: 0x7a1c48, metalness: 0.7 });
+        const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.06), shearMat);
+        blade1.position.set(0.15, 0.63, 0);
+        blade1.rotation.y = 0.35;
+        const blade2 = blade1.clone();
+        blade2.rotation.y = -0.35;
+        visualGroup.add(blade1, blade2);
+
+      } else if (type === 'G') {
+        // 7. Jaula de Mariposas Luminosas
+        const cageMat = new THREE.MeshStandardMaterial({ color: 0x2b332e, wireframe: true });
+        const cage = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.85, 10, 3), cageMat);
+        cage.position.y = 1.35;
+        visualGroup.add(cage);
+
+        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.25, 0.9, 8), new THREE.MeshStandardMaterial({ color: 0x222624 }));
+        stand.position.y = 0.45;
+        visualGroup.add(stand);
+
+        // Mariposas luminosas orbitando dentro
+        for (let i = 0; i < 4; i++) {
+          const b = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.06, 0),
+            new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xff70b8 : 0x62ff9e })
+          );
+          b.position.set((Math.random() - 0.5) * 0.3, 1.15 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3);
+          visualGroup.add(b);
+          gsap.to(b.position, {
+            y: b.position.y + 0.22,
+            x: -b.position.x,
+            duration: 1.2 + Math.random() * 0.8,
+            repeat: -1,
+            yoyo: true,
+            ease: 'sine.inOut'
+          });
+        }
+
+      } else if (type === 'H') {
+        // 8. Puerta de Hierro Sellada (Sector 0)
+        const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e2124, metalness: 0.6, roughness: 0.5 });
+        const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.6, 0.16), ironMat);
+        frameL.position.set(-0.75, 1.3, 0);
+        const frameR = frameL.clone();
+        frameR.position.x = 0.75;
+        const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.18, 0.18), ironMat);
+        frameTop.position.set(0, 2.6, 0);
+        visualGroup.add(frameL, frameR, frameTop);
+
+        for (let i = -2; i <= 2; i++) {
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.5, 6), ironMat);
+          bar.position.set(i * 0.25, 1.25, 0);
+          visualGroup.add(bar);
+        }
+
+        const seal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.2, 0),
+          new THREE.MeshStandardMaterial({ color: 0xff4d94, emissive: 0xff1f7a, emissiveIntensity: 1.0 })
+        );
+        seal.position.set(0, 1.35, 0.12);
+        visualGroup.add(seal);
+        gsap.to(seal.rotation, { y: Math.PI * 2, duration: 5, repeat: -1, ease: 'none' });
+      }
+
+      scene.add(group);
+    }
+
+    // --- SISTEMA DE PARTÍCULAS DE 3 CAPAS ---
+
+    function createParticleSystems(totalW, totalD) {
+      // 1. Lluvia cayendo continuamente (1800 gotas)
+      const rainCount = 1800;
+      const rainPos = new Float32Array(rainCount * 3);
+      for (let i = 0; i < rainCount; i++) {
+        rainPos[i * 3] = Math.random() * totalW - CELL_SIZE / 2;
+        rainPos[i * 3 + 1] = Math.random() * 9.0;
+        rainPos[i * 3 + 2] = Math.random() * totalD - CELL_SIZE / 2;
+      }
+      const rainGeo = new THREE.BufferGeometry();
+      rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+      const rainMat = new THREE.PointsMaterial({
+        color: 0xc2d9d4,
+        size: 0.075,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false
+      });
+      rainSystem = new THREE.Points(rainGeo, rainMat);
+      scene.add(rainSystem);
+
+      // 2. Esporas y polen luminoso rosa neón / verde fosforescente (650 partículas)
+      const sporeCount = 650;
+      const sporePos = new Float32Array(sporeCount * 3);
+      const sporeCol = new Float32Array(sporeCount * 3);
+      const cPink = new THREE.Color(0xff5ca8);
+      const cGreen = new THREE.Color(0x5eff9e);
+      for (let i = 0; i < sporeCount; i++) {
+        sporePos[i * 3] = Math.random() * totalW - CELL_SIZE / 2;
+        sporePos[i * 3 + 1] = 0.25 + Math.random() * 4.5;
+        sporePos[i * 3 + 2] = Math.random() * totalD - CELL_SIZE / 2;
+        const c = Math.random() > 0.5 ? cPink : cGreen;
+        sporeCol[i * 3] = c.r; sporeCol[i * 3 + 1] = c.g; sporeCol[i * 3 + 2] = c.b;
+      }
+      const sporeGeo = new THREE.BufferGeometry();
+      sporeGeo.setAttribute('position', new THREE.BufferAttribute(sporePos, 3));
+      sporeGeo.setAttribute('color', new THREE.BufferAttribute(sporeCol, 3));
+      const sporeMat = new THREE.PointsMaterial({
+        size: 0.09,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.8,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      sporeSystem = new THREE.Points(sporeGeo, sporeMat);
+      scene.add(sporeSystem);
+
+      // 3. Pétalos rosas y hojas verdes arrastrados por el viento (350 partículas)
+      const petalCount = 350;
+      const petalPos = new Float32Array(petalCount * 3);
+      const petalCol = new Float32Array(petalCount * 3);
+      const pRose = new THREE.Color(0xff85c0);
+      const pLeaf = new THREE.Color(0x3a9e5c);
+      for (let i = 0; i < petalCount; i++) {
+        petalPos[i * 3] = Math.random() * totalW - CELL_SIZE / 2;
+        petalPos[i * 3 + 1] = 0.3 + Math.random() * 4.8;
+        petalPos[i * 3 + 2] = Math.random() * totalD - CELL_SIZE / 2;
+        const c = Math.random() > 0.45 ? pRose : pLeaf;
+        petalCol[i * 3] = c.r; petalCol[i * 3 + 1] = c.g; petalCol[i * 3 + 2] = c.b;
+      }
+      const petalGeo = new THREE.BufferGeometry();
+      petalGeo.setAttribute('position', new THREE.BufferAttribute(petalPos, 3));
+      petalGeo.setAttribute('color', new THREE.BufferAttribute(petalCol, 3));
+      const petalMat = new THREE.PointsMaterial({
+        size: 0.14,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false
+      });
+      petalSystem = new THREE.Points(petalGeo, petalMat);
+      scene.add(petalSystem);
+    }
+
+    // --- INICIALIZACIÓN DE LA ESCENA ---
+
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      // Cielo nocturno/crepuscular brumoso rosa-verdoso
+      scene.background = new THREE.Color(0x161217);
+      scene.fog = new THREE.FogExp2(0x19151b, 0.115);
+
+      camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 50);
+      camera.rotation.order = 'YXZ';
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Iluminación ambiental crepuscular rosa/verde
+      const hemiLight = new THREE.HemisphereLight(0xffa6d4, 0x264f34, 0.58);
+      scene.add(hemiLight);
+
+      const wallMat = new THREE.MeshStandardMaterial({ map: createStoneWallTexture(), roughness: 0.9 });
+      const floorMat = new THREE.MeshStandardMaterial({ map: createCobbleFloorTexture(), roughness: 0.72, metalness: 0.12 });
+      const vineMat = new THREE.MeshStandardMaterial({ color: 0x1b4d2a, roughness: 0.85 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2a6e3e, roughness: 0.8 });
+      const flowerMat = new THREE.MeshStandardMaterial({ color: 0xff6eb4, emissive: 0x6b1a42, emissiveIntensity: 0.45 });
+
+      const rows = MAZE_GRID.length;
+      const cols = MAZE_GRID[0].length;
+      const totalW = cols * CELL_SIZE;
+      const totalD = rows * CELL_SIZE;
+
+      // Suelo de adoquines húmedos
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(totalW, totalD), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(totalW / 2 - CELL_SIZE / 2, 0, totalD / 2 - CELL_SIZE / 2);
+      scene.add(floor);
+
+      const wallGeo = new THREE.BoxGeometry(CELL_SIZE, WALL_HEIGHT, CELL_SIZE);
+      let lampIdx = 0;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cell = MAZE_GRID[r][c];
+          const wx = c * CELL_SIZE;
+          const wz = r * CELL_SIZE;
+
+          if (cell === '1') {
+            const wall = new THREE.Mesh(wallGeo, wallMat);
+            wall.position.set(wx, WALL_HEIGHT / 2, wz);
+            scene.add(wall);
+            addWallVines(wx, wz, vineMat, flowerMat, leafMat);
+          } else {
+            if (cell === 'P') {
+              camera.position.set(wx, PLAYER_EYE_HEIGHT, wz);
+              camYaw = -Math.PI / 2;
+            } else if (cell === 'L') {
+              buildGardenLamp(wx, wz, lampIdx++);
+            } else if (cell === 'T') {
+              buildGardenTree(wx, wz);
+            } else if (cell === 'S') {
+              buildSilhouette(wx, wz);
+            } else if (ANOMALIES_DATA[cell]) {
+              buildAnomalyObject(cell, wx, wz);
+            }
+
+            // Enredaderas elevadas ocasionales cruzando por arriba (sin cerrar el cielo)
+            if (Math.random() < 0.16) {
+              const archVine = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, CELL_SIZE * 1.1, 5), vineMat);
+              archVine.position.set(wx, WALL_HEIGHT + 0.2, wz);
+              archVine.rotation.z = Math.PI / 2;
+              archVine.rotation.y = Math.random() * Math.PI;
+              scene.add(archVine);
+            }
+          }
+        }
+      }
+
+      createParticleSystems(totalW, totalD);
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // --- AUDIO PROCEDURAL (LLUVIA, VIENTO EN HOJAS, ZUMBIDO ELÉCTRICO) ---
+
+    function initAudio() {
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.28;
+        masterGain.connect(audioCtx.destination);
+
+        // Buffer de ruido blanco
+        const bufferSize = audioCtx.sampleRate * 3;
+        const whiteBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = whiteBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+
+        // 1. Sonido constante de lluvia cayendo
+        const rainSrc = audioCtx.createBufferSource();
+        rainSrc.buffer = whiteBuffer;
+        rainSrc.loop = true;
+
+        const rainFilter = audioCtx.createBiquadFilter();
+        rainFilter.type = 'bandpass';
+        rainFilter.frequency.value = 1150;
+        rainFilter.Q.value = 0.65;
+
+        const rainGain = audioCtx.createGain();
+        rainGain.gain.value = 0.34;
+        rainSrc.connect(rainFilter);
+        rainFilter.connect(rainGain);
+        rainGain.connect(masterGain);
+        rainSrc.start();
+
+        // 2. Viento moviendo hojas (ráfagas moduladas)
+        const windSrc = audioCtx.createBufferSource();
+        windSrc.buffer = whiteBuffer;
+        windSrc.loop = true;
+
+        const windFilter = audioCtx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.value = 520;
+        windFilter.Q.value = 2.8;
+
+        const lfo = audioCtx.createOscillator();
+        lfo.frequency.value = 0.16;
+        const lfoGain = audioCtx.createGain();
+        lfoGain.gain.value = 260;
+        lfo.connect(lfoGain);
+        lfoGain.connect(windFilter.frequency);
+        lfo.start();
+
+        const windGain = audioCtx.createGain();
+        windGain.gain.value = 0.25;
+        windSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(masterGain);
+        windSrc.start();
+
+        // 3. Zumbido eléctrico sutil de las farolas
+        const humOsc = audioCtx.createOscillator();
+        humOsc.type = 'sawtooth';
+        humOsc.frequency.value = 60;
+        const humFilter = audioCtx.createBiquadFilter();
+        humFilter.type = 'lowpass';
+        humFilter.frequency.value = 150;
+        const humGain = audioCtx.createGain();
+        humGain.gain.value = 0.08;
+        humOsc.connect(humFilter);
+        humFilter.connect(humGain);
+        humGain.connect(masterGain);
+        humOsc.start();
+
+      } catch (err) {
+        console.warn('Audio no disponible:', err);
+      }
+    }
+
+    function playInteractSound() {
+      if (!audioCtx || isAudioMuted) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(540, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(920, audioCtx.currentTime + 0.12);
+        g.gain.setValueAtTime(0.14, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+        osc.connect(g);
+        g.connect(masterGain);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.2);
+      } catch (e) {}
+    }
+
+    function toggleAudio() {
+      if (!audioCtx) return;
+      isAudioMuted = !isAudioMuted;
+      masterGain.gain.setTargetAtTime(isAudioMuted ? 0 : 0.28, audioCtx.currentTime, 0.08);
+      elAudioIcon.textContent = isAudioMuted ? '🔇' : '🔊';
+      elAudioLabel.textContent = isAudioMuted ? 'Sonido: OFF' : 'Sonido: ON';
+    }
+
+    // --- MINIMAPA BOTÁNICO VHS (CANVAS 2D) ---
+
+    function drawMinimap() {
+      const w = minimapCanvas.width;
+      const h = minimapCanvas.height;
+      const rows = MAZE_GRID.length;
+      const cols = MAZE_GRID[0].length;
+      const cellW = w / cols;
+      const cellH = h / rows;
+
+      minimapCtx.fillStyle = '#0b100d';
+      minimapCtx.fillRect(0, 0, w, h);
+
+      // Muros
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (MAZE_GRID[r][c] === '1') {
+            minimapCtx.fillStyle = '#253b2e';
+            minimapCtx.fillRect(c * cellW + 0.5, r * cellH + 0.5, cellW - 1, cellH - 1);
+          }
+        }
+      }
+
+      // Farolas (marcadores sutiles)
+      minimapCtx.fillStyle = 'rgba(255, 190, 220, 0.35)';
+      lampPositions.forEach((lp) => {
+        const mx = (lp.x / CELL_SIZE + 0.5) * cellW;
+        const my = (lp.z / CELL_SIZE + 0.5) * cellH;
+        minimapCtx.beginPath();
+        minimapCtx.arc(mx, my, 2, 0, Math.PI * 2);
+        minimapCtx.fill();
+      });
+
+      // 8 Anomalías (pendientes en rosa brillante, descubiertas en verde esmeralda)
+      Object.keys(anomalyPositions).forEach((id) => {
+        const ap = anomalyPositions[id];
+        const mx = (ap.x / CELL_SIZE + 0.5) * cellW;
+        const my = (ap.z / CELL_SIZE + 0.5) * cellH;
+        const found = discoveredSet.has(id);
+
+        minimapCtx.fillStyle = found ? '#5eff9e' : '#ff4d94';
+        minimapCtx.beginPath();
+        minimapCtx.arc(mx, my, found ? 2.6 : 3.2, 0, Math.PI * 2);
+        minimapCtx.fill();
+      });
+
+      // Jugador + cono de dirección
+      const px = (camera.position.x / CELL_SIZE + 0.5) * cellW;
+      const py = (camera.position.z / CELL_SIZE + 0.5) * cellH;
+
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      const angle = Math.atan2(dir.z, dir.x);
+
+      minimapCtx.save();
+      minimapCtx.translate(px, py);
+      minimapCtx.rotate(angle);
+
+      // Cono de visión
+      minimapCtx.fillStyle = 'rgba(98, 255, 158, 0.25)';
+      minimapCtx.beginPath();
+      minimapCtx.moveTo(0, 0);
+      minimapCtx.arc(0, 0, 15, -0.45, 0.45);
+      minimapCtx.closePath();
+      minimapCtx.fill();
+
+      // Punto jugador
+      minimapCtx.fillStyle = '#ffffff';
+      minimapCtx.beginPath();
+      minimapCtx.arc(0, 0, 3, 0, Math.PI * 2);
+      minimapCtx.fill();
+      minimapCtx.restore();
+    }
+
+    // --- COLISIONES SUAVES ---
+
+    function isWallAt(x, z) {
+      const col = Math.round(x / CELL_SIZE);
+      const row = Math.round(z / CELL_SIZE);
+      if (row < 0 || row >= MAZE_GRID.length || col < 0 || col >= MAZE_GRID[0].length) return true;
+      return MAZE_GRID[row][col] === '1';
+    }
+
+    function checkCollision(x, z) {
+      return (
+        isWallAt(x + PLAYER_RADIUS, z + PLAYER_RADIUS) ||
+        isWallAt(x - PLAYER_RADIUS, z + PLAYER_RADIUS) ||
+        isWallAt(x + PLAYER_RADIUS, z - PLAYER_RADIUS) ||
+        isWallAt(x - PLAYER_RADIUS, z - PLAYER_RADIUS)
+      );
+    }
+
+    // --- CONTROLES MULTIPLATAFORMA ---
+
+    function setupControls() {
+      const canvas = renderer.domElement;
+
+      window.addEventListener('keydown', (e) => {
+        if (!isStarted) return;
+        if (e.code === 'Escape' && isModalOpen) { closeModal(); return; }
+        if (isModalOpen) return;
+
+        switch (e.code) {
+          case 'ArrowUp': case 'KeyW': keys.forward = true; break;
+          case 'ArrowDown': case 'KeyS': keys.backward = true; break;
+          case 'ArrowLeft': case 'KeyA': keys.left = true; break;
+          case 'ArrowRight': case 'KeyD': keys.right = true; break;
+          case 'KeyE': case 'Space':
+            if (currentTargetAnomaly) {
+              e.preventDefault();
+              openAnomalyModal(currentTargetAnomaly);
+            }
+            break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.code) {
+          case 'ArrowUp': case 'KeyW': keys.forward = false; break;
+          case 'ArrowDown': case 'KeyS': keys.backward = false; break;
+          case 'ArrowLeft': case 'KeyA': keys.left = false; break;
+          case 'ArrowRight': case 'KeyD': keys.right = false; break;
+        }
+      });
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (!isStarted || isModalOpen || isMobile) return;
+        if (currentTargetAnomaly && isPointerLocked) {
+          openAnomalyModal(currentTargetAnomaly);
+          return;
+        }
+        if (!isPointerLocked && canvas.requestPointerLock) {
+          try {
+            const p = canvas.requestPointerLock();
+            if (p && p.catch) p.catch(() => {});
+          } catch (err) {}
+        }
+        isMouseDragging = true;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      });
+
+      window.addEventListener('mouseup', () => { isMouseDragging = false; });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isStarted || isModalOpen || gyroEnabled) return;
+        if (isPointerLocked) {
+          camYaw -= e.movementX * 0.0024;
+          camPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, camPitch - e.movementY * 0.0024));
+        } else if (isMouseDragging) {
+          camYaw -= (e.clientX - lastMouseX) * 0.0045;
+          camPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, camPitch - (e.clientY - lastMouseY) * 0.0045));
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+        }
+      });
+
+      document.addEventListener('pointerlockchange', () => {
+        isPointerLocked = (document.pointerLockElement === canvas);
+      });
+
+      canvas.addEventListener('click', () => {
+        if (!isStarted || isModalOpen || isMobile) return;
+        if (!isPointerLocked && currentTargetAnomaly) openAnomalyModal(currentTargetAnomaly);
+      });
+
+      // Respaldo táctil para mirar en móvil
+      canvas.addEventListener('touchstart', (e) => {
+        if (!isStarted || isModalOpen) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (lookTouchId === null && t.identifier !== joyTouchId) {
+            lookTouchId = t.identifier;
+            lastTouchX = t.clientX;
+            lastTouchY = t.clientY;
+          }
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (!isStarted || isModalOpen || gyroEnabled) return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === lookTouchId) {
+            camYaw -= (t.clientX - lastTouchX) * 0.0055;
+            camPitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, camPitch - (t.clientY - lastTouchY) * 0.0055));
+            lastTouchX = t.clientX;
+            lastTouchY = t.clientY;
+          }
+        }
+      }, { passive: true });
+
+      const endLook = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+        }
+      };
+      canvas.addEventListener('touchend', endLook);
+      canvas.addEventListener('touchcancel', endLook);
+
+      setupJoystick();
+    }
+
+    function setupJoystick() {
+      const zone = document.getElementById('joystick-zone');
+      const knob = document.getElementById('joystick-knob');
+      const maxR = 40;
+
+      const updateKnob = (cx, cy) => {
+        const rect = zone.getBoundingClientRect();
+        let dx = cx - (rect.left + rect.width / 2);
+        let dy = cy - (rect.top + rect.height / 2);
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyVector.x = dx / maxR;
+        joyVector.y = dy / maxR;
+      };
+
+      zone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (joyTouchId === null && e.changedTouches.length > 0) {
+          joyTouchId = e.changedTouches[0].identifier;
+          joyActive = true;
+          updateKnob(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        }
+      }, { passive: false });
+
+      zone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            updateKnob(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+          }
+        }
+      }, { passive: false });
+
+      const resetJoy = (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            joyTouchId = null;
+            joyActive = false;
+            joyVector.x = 0; joyVector.y = 0;
+            knob.style.transform = 'translate(0px, 0px)';
+          }
+        }
+      };
+      zone.addEventListener('touchend', resetJoy);
+      zone.addEventListener('touchcancel', resetJoy);
+    }
+
+    // --- GIROSCOPIO ---
+
+    function handleDeviceOrientation(event) {
+      if (!gyroEnabled || event.alpha === null || event.beta === null || event.gamma === null) return;
+      const alpha = THREE.MathUtils.degToRad(event.alpha);
+      const beta = THREE.MathUtils.degToRad(event.beta);
+      const gamma = THREE.MathUtils.degToRad(event.gamma);
+
+      if (gyroInitialAlpha === null) gyroInitialAlpha = alpha;
+
+      const orientAngle = (window.screen && window.screen.orientation && window.screen.orientation.angle)
+        ? THREE.MathUtils.degToRad(window.screen.orientation.angle)
+        : (typeof window.orientation === 'number' ? THREE.MathUtils.degToRad(window.orientation) : 0);
+
+      deviceEuler.set(beta, alpha, -gamma, 'YXZ');
+      gyroQuat.setFromEuler(deviceEuler);
+      gyroQuat.multiply(worldTransform);
+      screenTransform.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -orientAngle);
+      gyroQuat.multiply(screenTransform);
+
+      yawOffsetQuat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -gyroInitialAlpha - Math.PI / 2);
+      camera.quaternion.copy(yawOffsetQuat).multiply(gyroQuat);
+    }
+
+    async function enableGyroscope(silent = false) {
+      if (typeof DeviceOrientationEvent === 'undefined') {
+        if (!silent) showToast('Tu dispositivo no soporta giroscopio.');
+        return;
+      }
+      try {
+        if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== 'granted') {
+            if (!silent) showToast('Permiso de giroscopio denegado.');
+            return;
+          }
+        }
+        gyroInitialAlpha = null;
+        gyroEnabled = true;
+        window.addEventListener('deviceorientation', handleDeviceOrientation);
+        elGyroLabel.textContent = 'Giroscopio: ON';
+        if (!silent) showToast('Giroscopio 360º activado.');
+      } catch (err) {
+        if (!silent) showToast('No se pudo activar el giroscopio.');
+      }
+    }
+
+    function toggleGyroscope() {
+      if (gyroEnabled) {
+        gyroEnabled = false;
+        window.removeEventListener('deviceorientation', handleDeviceOrientation);
+        elGyroLabel.textContent = 'Giroscopio: OFF';
+        showToast('Giroscopio desactivado. Usa el dedo para mirar.');
+      } else {
+        enableGyroscope(false);
+      }
+    }
+
+    // --- INTERACCIÓN Y MODALES (GSAP) ---
+
+    function openAnomalyModal(id) {
+      const data = ANOMALIES_DATA[id];
+      if (!data) return;
+
+      isModalOpen = true;
+      playInteractSound();
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+
+      if (!discoveredSet.has(id)) {
+        discoveredSet.add(id);
+        elAnomalyCounter.textContent = `${discoveredSet.size} / 8`;
+        if (discoveredSet.size === 8) {
+          showToast('¡Has documentado las 8 anomalías del Jardín Liminal II!', 4.5);
+        } else {
+          showToast(`Anomalía registrada (${discoveredSet.size} / 8)`, 2.2);
+        }
+      }
+
+      elModalCode.textContent = `EXPEDIENTE // ${data.code}`;
+      elModalTitle.textContent = data.title;
+      elModalProgress.textContent = `${discoveredSet.size} / 8`;
+      elModalDesc.textContent = data.desc;
+      elModalDanger.textContent = data.danger;
+      elModalSector.textContent = data.sector;
+
+      elInfoModal.classList.remove('hidden');
+      elInteractPrompt.classList.add('hidden');
+      elBtnMobileInspect.classList.add('hidden');
+
+      gsap.fromTo(elInfoModal, { opacity: 0 }, { opacity: 1, duration: 0.28, ease: 'power2.out' });
+      gsap.fromTo(elInfoModalCard, { y: 24, scale: 0.94 }, { y: 0, scale: 1, duration: 0.35, ease: 'back.out(1.4)' });
+    }
+
+    function closeModal() {
+      gsap.to(elInfoModalCard, { y: 16, scale: 0.96, duration: 0.2, ease: 'power2.in' });
+      gsap.to(elInfoModal, {
+        opacity: 0, duration: 0.22, ease: 'power2.in',
+        onComplete: () => {
+          elInfoModal.classList.add('hidden');
+          isModalOpen = false;
+        }
+      });
+    }
+
+    // --- BUCLE DE ANIMACIÓN ---
+
+    let crtFrame = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = Math.min(clock.getDelta(), 0.1);
+      const elapsed = clock.elapsedTime;
+
+      if (isStarted) {
+        updateMovement(delta);
+        updateRaycasting();
+        updateSilhouettes();
+        drawMinimap();
+
+        const hrs = String(Math.floor(elapsed / 3600)).padStart(2, '0');
+        const mins = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
+        const secs = String(Math.floor(elapsed % 60)).padStart(2, '0');
+        elVhsClock.textContent = `${hrs}:${mins}:${secs}`;
+      }
+
+      // Actualizar partículas (lluvia, esporas, pétalos)
+      if (rainSystem) {
+        const pos = rainSystem.geometry.attributes.position.array;
+        for (let i = 1; i < pos.length; i += 3) {
+          pos[i] -= 13.5 * delta;
+          if (pos[i] < 0) pos[i] = 8.5 + Math.random() * 1.5;
+        }
+        rainSystem.geometry.attributes.position.needsUpdate = true;
+      }
+
+      if (sporeSystem) {
+        sporeSystem.position.y = Math.sin(elapsed * 0.7) * 0.14;
+      }
+
+      if (petalSystem) {
+        const pos = petalSystem.geometry.attributes.position.array;
+        for (let i = 0; i < pos.length; i += 3) {
+          pos[i] += Math.sin(elapsed + i) * 0.25 * delta;
+          pos[i + 1] -= 0.42 * delta;
+          if (pos[i + 1] < 0.1) pos[i + 1] = 4.5 + Math.random();
+        }
+        petalSystem.geometry.attributes.position.needsUpdate = true;
+      }
+
+      // Estática CRT
+      crtFrame++;
+      if (crtFrame % 3 === 0 && crtCanvasCtx) {
+        for (let y = 0; y < 64; y += 4) {
+          for (let x = 0; x < 64; x += 4) {
+            const isPink = Math.random() > 0.5;
+            crtCanvasCtx.fillStyle = isPink
+              ? `rgb(${180 + Math.random() * 75}, ${45 + Math.random() * 45}, ${130 + Math.random() * 80})`
+              : `rgb(${35 + Math.random() * 40}, ${170 + Math.random() * 85}, ${95 + Math.random() * 60})`;
+            crtCanvasCtx.fillRect(x, y, 4, 4);
+          }
+        }
+        crtTexture.needsUpdate = true;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function updateMovement(delta) {
+      if (isModalOpen) return;
+
+      if (!gyroEnabled) {
+        camera.rotation.y = camYaw;
+        camera.rotation.x = camPitch;
+      }
+
+      const forward = new THREE.Vector3();
+      camera.getWorldDirection(forward);
+      forward.y = 0;
+      if (forward.lengthSq() > 0.0001) forward.normalize();
+      const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+      let mz = 0, mx = 0;
+      if (keys.forward) mz += 1;
+      if (keys.backward) mz -= 1;
+      if (keys.right) mx += 1;
+      if (keys.left) mx -= 1;
+      if (joyActive) { mz -= joyVector.y; mx += joyVector.x; }
+
+      if (mz !== 0 || mx !== 0) {
+        const moveVec = new THREE.Vector3().addScaledVector(forward, mz).addScaledVector(right, mx);
+        if (moveVec.length() > 1) moveVec.normalize();
+
+        const step = MOVE_SPEED * delta;
+        const nx = camera.position.x + moveVec.x * step;
+        const nz = camera.position.z + moveVec.z * step;
+
+        if (!checkCollision(nx, camera.position.z)) camera.position.x = nx;
+        if (!checkCollision(camera.position.x, nz)) camera.position.z = nz;
+
+        camera.position.y = PLAYER_EYE_HEIGHT + Math.sin(clock.elapsedTime * 8.5) * 0.045;
+      } else {
+        camera.position.y += (PLAYER_EYE_HEIGHT - camera.position.y) * 0.15;
+      }
+    }
+
+    /**
+     * Comportamiento inquietante de las siluetas: se desvanecen/esconden rápido con GSAP
+     * cuando el jugador se acerca demasiado o las mira fijamente.
+     */
+    function updateSilhouettes() {
+      const camDir = new THREE.Vector3();
+      camera.getWorldDirection(camDir);
+
+      silhouettes.forEach((s) => {
+        if (s.isHidden) return;
+        const toSil = new THREE.Vector3().subVectors(s.group.position, camera.position);
+        const dist = toSil.length();
+        toSil.normalize();
+        const dot = camDir.dot(toSil);
+
+        // Si el jugador se acerca (< 5.8m) o la mira directamente desde cerca (< 9m)
+        if (dist < 5.8 || (dist < 9.5 && dot > 0.94)) {
+          s.isHidden = true;
+          gsap.to(s.shadowMat, {
+            opacity: 0,
+            duration: 0.35,
+            ease: 'power2.in',
+            onComplete: () => {
+              // Reaparecer más tarde cuando el jugador se aleje
+              setTimeout(() => {
+                gsap.to(s.shadowMat, {
+                  opacity: 0.85,
+                  duration: 1.4,
+                  onComplete: () => { s.isHidden = false; }
+                });
+              }, 8500 + Math.random() * 5000);
+            }
+          });
+        }
+      });
+    }
+
+    function updateRaycasting() {
+      if (isModalOpen) return;
+
+      raycaster.setFromCamera(centerScreen, camera);
+      const hits = raycaster.intersectObjects(interactables, false);
+
+      if (hits.length > 0 && hits[0].distance <= INTERACT_DISTANCE) {
+        const id = hits[0].object.userData.anomalyId;
+        if (currentTargetAnomaly !== id) {
+          currentTargetAnomaly = id;
+          const data = ANOMALIES_DATA[id];
+          elPromptTitle.textContent = data.title;
+          elPromptHint.textContent = isMobile
+            ? 'Toca "Inspeccionar" para abrir el expediente'
+            : 'Pulsa [E] o haz clic para inspeccionar';
+
+          elReticle.classList.add('active');
+          if (reticlePulseTween) reticlePulseTween.kill();
+          reticlePulseTween = gsap.to(elReticle, { scale: 1.7, duration: 0.45, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+
+          elInteractPrompt.classList.remove('hidden');
+          gsap.fromTo(elInteractPrompt, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.25, ease: 'power2.out' });
+
+          if (isMobile) elBtnMobileInspect.classList.remove('hidden');
+        }
+      } else if (currentTargetAnomaly !== null) {
+        currentTargetAnomaly = null;
+        elReticle.classList.remove('active');
+        if (reticlePulseTween) reticlePulseTween.kill();
+        gsap.to(elReticle, { scale: 1, duration: 0.2 });
+
+        gsap.to(elInteractPrompt, {
+          opacity: 0, y: 8, duration: 0.2,
+          onComplete: () => elInteractPrompt.classList.add('hidden')
+        });
+        elBtnMobileInspect.classList.add('hidden');
+      }
+    }
+
+    // --- EVENTOS DE INICIO Y BOTONES ---
+
+    document.getElementById('btn-enter').addEventListener('click', () => {
+      isStarted = true;
+      initAudio();
+
+      // Transición de pantalla de inicio con GSAP
+      gsap.to(elStartScreen, {
+        opacity: 0,
+        duration: 0.65,
+        ease: 'power2.inOut',
+        onComplete: () => {
+          elStartScreen.classList.add('hidden');
+          elHud.classList.remove('hidden');
+          elReticle.classList.remove('hidden');
+          gsap.fromTo(elHud, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.5 });
+
+          if (isMobile) {
+            elMobileControls.classList.remove('hidden');
+            elBtnGyro.classList.remove('hidden');
+            enableGyroscope(true);
+            showToast('Usa el joystick para caminar y gira el móvil en 360º.', 3.5);
+          } else {
+            if ('DeviceOrientationEvent' in window && 'ontouchstart' in window) {
+              elBtnGyro.classList.remove('hidden');
+            }
+            showToast('Haz clic para girar con el ratón. Flechas o WASD para caminar.', 3.5);
+          }
+        }
+      });
+    });
+
+    elBtnAudio.addEventListener('click', toggleAudio);
+    elBtnGyro.addEventListener('click', toggleGyroscope);
+    document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+    elBtnMobileInspect.addEventListener('click', () => {
+      if (currentTargetAnomaly) openAnomalyModal(currentTargetAnomaly);
+    });
+
+    // Inicio al cargar la ventana
+    window.onload = function () {
+      initScene();
+      setupControls();
+      animate();
+    };
+  </script>
+</body>
+</html>
